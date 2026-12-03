@@ -1,5 +1,6 @@
 # Antifaz — backend
 ![CI](https://github.com/mirkocuchan/antifaz-be/actions/workflows/ci.yml/badge.svg)
+
 API for **Antifaz**, a chat and meet-people app where nobody sees who you are until you want them to. The mobile app is built with Expo / React Native (separate repo).
 
 Website and legal documents: https://antifaz.app · API: https://api.antifaz.app
