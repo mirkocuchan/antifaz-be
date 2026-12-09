@@ -1,9 +1,9 @@
 # Antifaz — backend
-![CI](https://github.com/mirkocuchan/antifaz-be/actions/workflows/ci.yml/badge.svg)
+[![CI/CD](https://github.com/mirkocuchan/antifaz-be/actions/workflows/ci-cd.yml/badge.svg?branch=main)](https://github.com/mirkocuchan/antifaz-be/actions/workflows/ci-cd.yml)
 
 API for **Antifaz**, a chat and meet-people app where nobody sees who you are until you want them to. The mobile app is built with Expo / React Native (separate repo).
 
-Website and legal documents: https://antifaz.app · API: https://api.antifaz.app
+Website and legal documents: https://antifaz.app · [Child safety standards](https://antifaz.app/seguridad-infantil) · API: https://api.antifaz.app
 
 ## Concept
 
@@ -29,13 +29,14 @@ The other person controls **what** they reveal and **when**. There is no automat
 
 ## Stack
 
-- **Language:** Go (standard `net/http`, Go 1.22+ with native path params)
+- **Language:** Go (standard `net/http`, Go 1.26 with native path params)
 - **Database:** PostgreSQL 16
 - **Migrations:** [goose](https://github.com/pressly/goose)
 - **Type-safe queries:** [sqlc](https://sqlc.dev/)
 - **Auth:** JWT + hashed refresh tokens (SHA-256), passwords hashed with argon2id
 - **Email:** [Resend](https://resend.com)
 - **Deployment:** Docker Compose + [Caddy](https://caddyserver.com) (automatic HTTPS via Let's Encrypt) on a VPS
+- CI/CD: GitHub Actions (vet, build, test, then automatic deploy to the VPS)
 
 ## Project structure
 
@@ -47,7 +48,7 @@ The other person controls **what** they reveal and **when**. There is no automat
 ├── internal/
 │   ├── config/              # environment variables
 │   ├── database/            # sqlc-generated code (do not edit by hand)
-│   └── auth/                # hashing, JWT, refresh tokens
+│   └── auth/                # hashing, JWT, refresh tokens (with tests)
 ├── sql/
 │   ├── schema/              # goose migrations
 │   └── queries/             # source queries for sqlc
@@ -56,6 +57,7 @@ The other person controls **what** they reveal and **when**. There is no automat
 │   ├── Caddyfile
 │   └── site/                # static site (privacy, terms, rules, delete account)
 ├── Dockerfile
+├── .github/workflows/       # CI/CD pipeline (ci-cd.yml)
 └── sqlc.yaml
 ```
 
@@ -94,6 +96,12 @@ sqlc generate
 
 You can also run it directly with `go run .` if your `.env` is set up.
 
+## Tests
+
+go test ./... -cover
+
+Unit tests currently cover `internal/auth` (password hashing, JWT creation and validation, refresh tokens). Handler and database integration tests are on the roadmap.
+
 ## Production
 
 A single VPS running Docker Compose. Only Caddy exposes ports 80/443; the API and the database are not reachable from the outside.
@@ -110,7 +118,17 @@ prod/Caddyfile                 api.antifaz.app → API · antifaz.app → static
   docker compose -f prod/docker-compose.prod.yml --profile tools run --rm migrate
   ```
 - The production `.env` lives only on the server (`prod/.env`, permissions 600).
-- The database is backed up daily with cron.
+- The database and the uploaded photos are backed up daily with cron (30-day retention, same server for now).
+
+### CI/CD
+
+Every push and pull request runs `go vet`, `go build` and `go test` on GitHub Actions. A push to `main` that passes the tests is then deployed automatically:
+
+1. GitHub connects to the VPS over SSH with a dedicated key that can only run the deploy script.
+2. The server syncs its checkout to `origin/main`, applies pending migrations, rebuilds and restarts the containers, and waits for `GET /healthz` to respond.
+3. If the health check fails, the job fails and the commit is marked red.
+
+Pull requests only run the tests; they never deploy. To roll back, revert the commit and push. Secrets (host, user, SSH key, known hosts) live in GitHub Actions secrets, never in the repo.
 
 ## Main endpoints
 
@@ -148,3 +166,5 @@ Blocking is checked in both directions before creating a chat, sending a message
 - Email verification code at sign-up.
 - Off-site backups.
 - Periodic cleanup of old reports.
+- Test coverage beyond `internal/auth` (helpers, rate limiter, handlers, integration tests with Postgres).
+- Faster deploys: the migrate step reinstalls goose on every run.
